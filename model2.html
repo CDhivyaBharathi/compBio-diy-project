@@ -1,0 +1,599 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Model 2 — Caffeine Pharmacokinetic Simulator</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=Source+Serif+4:opsz,wght@8..60,300;8..60,400&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ink: #f0dde0;
+    --ink-light: #c8888a;
+    --paper: #140a08;
+    --paper-dark: #1c1210;
+    --accent: #E16A54;
+    --accent-light: #F39E60;
+    --rule: #3a2820;
+    --model-color: #E16A54;
+    --model-light: #2d1a16;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: var(--paper); color: var(--ink); font-family: 'Source Serif 4', serif; font-size: 16px; line-height: 1.7; overflow-x: hidden; }
+
+  nav {
+    background: #8b3020; color: #f5e0dc;
+    padding: 0 40px; display: flex; align-items: center;
+    justify-content: space-between; height: 52px;
+    position: sticky; top: 0; z-index: 100;
+    font-family: 'JetBrains Mono', monospace; font-size: 12px; letter-spacing: 0.05em;
+  }
+  nav .nav-brand { font-weight: 500; opacity: 0.9; }
+  nav .nav-links { display: flex; gap: 28px; }
+  nav .nav-links a { color: #f5e0dc; text-decoration: none; opacity: 0.55; transition: opacity 0.2s; }
+  nav .nav-links a:hover { opacity: 1; }
+  nav .nav-links a.active { opacity: 1; border-bottom: 1px solid #E16A54; padding-bottom: 2px; }
+
+  .model-hero {
+    background: linear-gradient(135deg, #8b3020 0%, #a04530 100%);
+    color: white; padding: 52px 40px 44px;
+    display: flex; align-items: center; gap: 40px; flex-wrap: wrap;
+  }
+  .model-hero .hero-text { flex: 1; min-width: 280px; }
+  .model-badge {
+    font-family: 'JetBrains Mono', monospace; font-size: 11px;
+    letter-spacing: 0.2em; text-transform: uppercase;
+    background: var(--model-color); color: white;
+    padding: 4px 12px; border-radius: 2px; display: inline-block; margin-bottom: 16px;
+  }
+  .model-hero h1 { font-family: 'Playfair Display', serif; font-size: 2rem; margin-bottom: 10px; }
+  .model-hero p { opacity: 0.65; font-size: 15px; max-width: 480px; }
+  .hero-eq {
+    background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.15);
+    border-radius: 6px; padding: 20px 28px;
+    font-family: 'JetBrains Mono', monospace; font-size: 12.5px;
+    line-height: 2.2; color: #c0d8e8; white-space: pre;
+  }
+
+  .sim-layout {
+    display: grid; grid-template-columns: 300px 1fr;
+    gap: 0; min-height: calc(100vh - 52px - 160px);
+  }
+
+  .controls-panel {
+    background: var(--paper-dark); border-right: 1px solid var(--rule);
+    padding: 28px 24px; overflow-y: auto;
+  }
+  .controls-panel h2 {
+    font-family: 'JetBrains Mono', monospace; font-size: 11px;
+    letter-spacing: 0.15em; text-transform: uppercase;
+    color: var(--model-color); margin-bottom: 20px;
+    padding-bottom: 10px; border-bottom: 1px solid var(--rule);
+  }
+
+  .control-group { margin-bottom: 20px; }
+  .control-group label {
+    display: flex; justify-content: space-between; align-items: baseline;
+    font-family: 'JetBrains Mono', monospace; font-size: 12px;
+    color: var(--ink); margin-bottom: 5px; letter-spacing: 0.03em;
+  }
+  .control-group label .val { color: var(--model-color); font-weight: 500; font-size: 13px; }
+  .control-group .desc { font-size: 12px; color: var(--ink-light); margin-bottom: 7px; line-height: 1.5; }
+  input[type="range"] { width: 100%; accent-color: var(--model-color); height: 4px; cursor: pointer; }
+
+  .section-divider {
+    font-family: 'JetBrains Mono', monospace; font-size: 10px;
+    letter-spacing: 0.15em; text-transform: uppercase;
+    color: var(--ink-light); opacity: 0.6;
+    margin: 20px 0 14px; padding-top: 14px; border-top: 1px solid var(--rule);
+  }
+
+  /* Dose schedule */
+  .dose-list { margin-bottom: 12px; }
+  .dose-row {
+    display: flex; gap: 8px; align-items: center; margin-bottom: 8px;
+    font-family: 'JetBrains Mono', monospace; font-size: 11px;
+  }
+  .dose-row label { min-width: 42px; color: var(--ink-light); }
+  .dose-row input[type="number"] {
+    width: 60px; padding: 4px 6px; border: 1px solid var(--rule);
+    border-radius: 3px; font-family: inherit; font-size: 11px;
+    background: var(--paper); color: var(--ink);
+  }
+  .dose-row .dose-label { color: var(--model-color); font-size: 10px; }
+  .add-dose-btn {
+    width: 100%; padding: 7px; border: 1px dashed var(--rule);
+    background: transparent; color: var(--model-color);
+    font-family: 'JetBrains Mono', monospace; font-size: 11px;
+    letter-spacing: 0.05em; cursor: pointer; border-radius: 3px;
+    transition: background 0.2s;
+  }
+  .add-dose-btn:hover { background: var(--model-light); }
+  .remove-btn {
+    background: none; border: none; color: #999; cursor: pointer;
+    font-size: 14px; line-height: 1; padding: 0 2px;
+  }
+  .remove-btn:hover { color: #c00; }
+
+  .run-btn {
+    width: 100%; padding: 12px; background: var(--model-color); color: white;
+    border: none; border-radius: 4px; font-family: 'JetBrains Mono', monospace;
+    font-size: 12px; letter-spacing: 0.1em; text-transform: uppercase;
+    cursor: pointer; transition: background 0.2s; margin-top: 8px;
+  }
+  .run-btn:hover { background: var(--accent-light); }
+
+  .chart-area { padding: 28px 32px; background: var(--paper); overflow-y: auto; }
+  .chart-area h2 { font-family: 'Playfair Display', serif; font-size: 1.3rem; margin-bottom: 6px; }
+  .chart-subtitle { font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--ink-light); margin-bottom: 16px; }
+
+  .chart-tabs { display: flex; gap: 0; margin-bottom: 16px; border: 1px solid var(--rule); border-radius: 4px; overflow: hidden; width: fit-content; }
+  .tab-btn {
+    padding: 7px 16px; font-family: 'JetBrains Mono', monospace; font-size: 11px;
+    letter-spacing: 0.05em; border: none; background: var(--paper-dark);
+    color: var(--ink-light); cursor: pointer; transition: all 0.15s;
+  }
+  .tab-btn.active { background: var(--model-color); color: white; }
+
+  canvas { width: 100% !important; border: 1px solid var(--rule); border-radius: 6px; display: block; }
+
+  .stats-row {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+    gap: 10px; margin-top: 16px;
+  }
+  .stat-card {
+    background: var(--paper-dark); border: 1px solid var(--rule);
+    border-radius: 5px; padding: 10px 12px;
+  }
+  .stat-card .stat-label {
+    font-family: 'JetBrains Mono', monospace; font-size: 9px;
+    letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-light); margin-bottom: 3px;
+  }
+  .stat-card .stat-val { font-family: 'JetBrains Mono', monospace; font-size: 17px; font-weight: 500; color: var(--model-color); }
+  .stat-card .stat-unit { font-size: 10px; color: var(--ink-light); }
+
+  .interpretation {
+    margin-top: 16px; background: #2d1a16;
+    border-left: 3px solid var(--model-color);
+    padding: 13px 17px; border-radius: 0 4px 4px 0;
+    font-size: 14px; color: var(--ink-light); line-height: 1.6;
+  }
+  .interpretation strong { color: var(--ink); }
+
+  footer {
+    background: #8b3020; color: #f5e0dc; text-align: center;
+    padding: 24px; font-family: 'JetBrains Mono', monospace; font-size: 11px; opacity: 0.8;
+  }
+  @media (max-width: 768px) {
+    .sim-layout { grid-template-columns: 1fr; }
+    .controls-panel { border-right: none; border-bottom: 1px solid var(--rule); }
+  }
+
+  @media (max-width: 600px) {
+    nav { padding: 0 16px; height: auto; flex-wrap: wrap; padding-top: 10px; padding-bottom: 10px; gap: 6px; }
+    nav .nav-links { gap: 14px; flex-wrap: wrap; }
+    .model-hero { padding: 28px 20px 24px; gap: 24px; }
+    .model-hero h1 { font-size: 1.5rem; }
+    .hero-eq { white-space: pre-wrap; font-size: 11.5px; padding: 14px 16px; word-break: break-word; }
+    .controls-panel { padding: 20px 16px; }
+    .chart-area { padding: 20px 16px; }
+    .chart-tabs { width: 100%; }
+    .tab-btn { flex: 1; padding: 8px 10px; }
+    .stats-row { grid-template-columns: 1fr 1fr; }
+    input[type="range"] { height: 6px; }
+    .dose-row input[type="number"] { width: 50px; }
+  }
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="nav-links">
+    <a href="index.html">Manuscript</a>
+    <a href="model1.html">Model 1</a>
+    <a href="model2.html" class="active">Model 2</a>
+    <a href="model3.html">Model 3</a>
+  </div>
+</nav>
+
+<div class="model-hero">
+  <div class="hero-text">
+    <span class="model-badge">Model 02 · Pharmacokinetic and Hill Equation Simulator</span>
+    <h1>Caffeine Pharmacokinetics</h1>
+    <p>Simulates caffeine absorption, distribution, and elimination. Add multiple doses and see how receptor blockade evolves over the day.</p>
+  </div>
+  <div class="hero-eq">dA_gut/dt = −k_a · A_gut
+dC/dt = (k_a · A_gut) / V_d − k_e · C
+
+B(C) = Cⁿ / (Cⁿ + K_dⁿ)   ← Hill equation</div>
+</div>
+<div class="sim-layout">
+  <div class="controls-panel">
+    <h2>Pharmacokinetic Parameters</h2>
+
+    <div class="control-group">
+      <label>k_a <span class="val" id="ka-val">1.50</span> hr⁻¹</label>
+      <div class="desc">Absorption rate (from gut → blood). Controls how fast caffeine kicks in.</div>
+      <input type="range" id="k_a" min="0.3" max="4.0" step="0.1" value="1.5"
+             oninput="document.getElementById('ka-val').textContent=parseFloat(this.value).toFixed(2)">
+    </div>
+
+    <div class="control-group">
+      <label>k_e <span class="val" id="ke-val">0.116</span> hr⁻¹</label>
+      <div class="desc">Elimination rate. Half-life = ln(2)/k_e. Default ≈ 6 hrs.</div>
+      <input type="range" id="k_e" min="0.05" max="0.40" step="0.005" value="0.1155"
+             oninput="document.getElementById('ke-val').textContent=parseFloat(this.value).toFixed(3)">
+    </div>
+
+    <div class="control-group">
+      <label>V_d <span class="val" id="vd-val">37.0</span> L</label>
+      <div class="desc">Volume of distribution. Larger body → lower peak concentration.</div>
+      <input type="range" id="V_d" min="20" max="60" step="1" value="37"
+             oninput="document.getElementById('vd-val').textContent=this.value">
+    </div>
+
+    <div class="section-divider">Receptor Binding (Using Hill Equation)</div>
+
+    <div class="control-group">
+      <label>K_d <span class="val" id="kd-val">10.0</span> µM</label>
+      <div class="desc">Affinity constant. Concentration for 50% blockade.</div>
+      <input type="range" id="K_d" min="2" max="40" step="0.5" value="10"
+             oninput="document.getElementById('kd-val').textContent=parseFloat(this.value).toFixed(1)">
+    </div>
+
+    <div class="control-group">
+      <label>n (Hill coefficient) <span class="val" id="n-val">1.0</span></label>
+      <div class="desc">Cooperativity. n=1 = simple binding; n>1 = sharper switch.</div>
+      <input type="range" id="n_hill" min="0.5" max="3.0" step="0.1" value="1.0"
+             oninput="document.getElementById('n-val').textContent=parseFloat(this.value).toFixed(1)">
+    </div>
+
+    <div class="section-divider">Dosing Schedule</div>
+
+    <div class="dose-list" id="dose-list">
+      <div class="dose-row" data-id="0">
+        <label>t =</label>
+        <input type="number" class="dose-time" value="0" min="0" max="23"> h,
+        <input type="number" class="dose-mg" value="150" min="50" max="600" style="width:55px"> mg
+        <span class="dose-label">☕</span>
+      </div>
+    </div>
+    <button class="add-dose-btn" onclick="addDose()">+ Add another dose</button>
+
+    <div class="section-divider">Display</div>
+    <div class="control-group">
+      <label>Duration <span class="val" id="dur-val">24</span> hrs</label>
+      <input type="range" id="duration" min="8" max="48" step="1" value="24"
+             oninput="document.getElementById('dur-val').textContent=this.value">
+    </div>
+
+    <button class="run-btn" onclick="runSimulation()">▶ Run Simulation</button>
+  </div>
+
+  <div class="chart-area">
+    <h2>Caffeine Concentration &amp; Receptor Blockade</h2>
+    <p class="chart-subtitle">Two-compartment Pharmacokinetic model with Hill equation receptor occupancy (what fraction of receptors are being used)</p>
+
+    <div class="chart-tabs">
+      <button class="tab-btn active" onclick="switchTab('concentration')">Concentration</button>
+      <button class="tab-btn" onclick="switchTab('blockade')">Receptor Blockade</button>
+      <button class="tab-btn" onclick="switchTab('hill')">Hill Curve</button>
+    </div>
+
+    <canvas id="chart" height="360"></canvas>
+
+    <div class="stats-row">
+      <div class="stat-card">
+        <div class="stat-label">Peak Concentration</div>
+        <div class="stat-val" id="stat-cpeak">—</div>
+        <div class="stat-unit">µM</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Time to Peak</div>
+        <div class="stat-val" id="stat-tpeak">—</div>
+        <div class="stat-unit">hours</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Peak Blockade</div>
+        <div class="stat-val" id="stat-bpeak">—</div>
+        <div class="stat-unit">%</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Half-life</div>
+        <div class="stat-val" id="stat-half">—</div>
+        <div class="stat-unit">hours</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Blockade at t=16h</div>
+        <div class="stat-val" id="stat-bed">—</div>
+        <div class="stat-unit">%</div>
+      </div>
+    </div>
+
+    <div class="interpretation" id="interpretation">
+      Run the simulation to see biological interpretation.
+    </div>
+  </div>
+</div>
+
+<footer>Model 2 · Caffeine Pharmacokinetics · Caffeine Vs Sleep </footer>
+
+<script>
+let currentTab = 'concentration';
+let simData = null;
+let doseCount = 1;
+
+function switchTab(tab) {
+  currentTab = tab;
+  document.querySelectorAll('.tab-btn').forEach((b, i) => {
+    b.classList.toggle('active', ['concentration','blockade','hill'][i] === tab);
+  });
+  if (simData) drawChart();
+}
+
+function addDose() {
+  const list = document.getElementById('dose-list');
+  const row = document.createElement('div');
+  row.className = 'dose-row';
+  row.dataset.id = doseCount++;
+  row.innerHTML = `
+    <label>t =</label>
+    <input type="number" class="dose-time" value="6" min="0" max="23"> h,
+    <input type="number" class="dose-mg" value="150" min="50" max="600" style="width:55px"> mg
+    <span class="dose-label">☕</span>
+    <button class="remove-btn" onclick="this.parentElement.remove()">×</button>
+  `;
+  list.appendChild(row);
+}
+
+function getDoses() {
+  const rows = document.querySelectorAll('.dose-row');
+  return Array.from(rows).map(r => ({
+    t: parseFloat(r.querySelector('.dose-time').value) || 0,
+    mg: parseFloat(r.querySelector('.dose-mg').value) || 150
+  })).sort((a, b) => a.t - b.t);
+}
+
+function mgToUmol(mg) { return (mg / 194.19) * 1000; }
+
+function hillBlockade(C, Kd, n) {
+  const Cn = Math.pow(C, n), Kdn = Math.pow(Kd, n);
+  return Cn / (Cn + Kdn);
+}
+
+function runSimulation() {
+  const k_a = parseFloat(document.getElementById('k_a').value);
+  const k_e = parseFloat(document.getElementById('k_e').value);
+  const V_d = parseFloat(document.getElementById('V_d').value);
+  const K_d = parseFloat(document.getElementById('K_d').value);
+  const n   = parseFloat(document.getElementById('n_hill').value);
+  const dur = parseInt(document.getElementById('duration').value);
+  const doses = getDoses();
+
+  const dt = 0.02;
+  const steps = Math.round(dur / dt);
+  const t = [], C = [], B = [];
+  let A_gut = 0, C_blood = 0;
+
+  for (let i = 0; i <= steps; i++) {
+    const time = i * dt;
+    // add doses at appropriate times
+    doses.forEach(d => {
+      if (Math.abs(time - d.t) < dt / 2) A_gut += mgToUmol(d.mg);
+    });
+    const dA = -k_a * A_gut;
+    const dC = (k_a * A_gut) / V_d - k_e * C_blood;
+    A_gut   += dA * dt;
+    C_blood += dC * dt;
+    if (A_gut < 0) A_gut = 0;
+    if (C_blood < 0) C_blood = 0;
+    t.push(time);
+    C.push(C_blood);
+    B.push(hillBlockade(C_blood, K_d, n) * 100);
+  }
+
+  const peakC = Math.max(...C);
+  const tPeak = t[C.indexOf(peakC)];
+  const peakB = Math.max(...B);
+  const half  = Math.log(2) / k_e;
+
+  // blockade at t=16h
+  const idx16 = t.findIndex(v => v >= 16);
+  const bed   = idx16 >= 0 ? B[idx16] : 0;
+
+  simData = { t, C, B, K_d, n, peakC, tPeak, peakB, half, bed };
+
+  document.getElementById('stat-cpeak').textContent = peakC.toFixed(2);
+  document.getElementById('stat-tpeak').textContent = tPeak.toFixed(2);
+  document.getElementById('stat-bpeak').textContent = peakB.toFixed(1) + '%';
+  document.getElementById('stat-half').textContent  = half.toFixed(2);
+  document.getElementById('stat-bed').textContent   = bed.toFixed(1) + '%';
+
+  const warn = bed > 30 ? ' ⚠️ Significant blockade persists at typical bedtime — sleep disruption likely.' : '';
+  document.getElementById('interpretation').innerHTML = `
+    <strong>Biological interpretation:</strong>
+    Peak plasma caffeine of <strong>${peakC.toFixed(2)} µM</strong> reached at
+    <strong>${tPeak.toFixed(1)} hours</strong> post-first-dose.
+    At peak, <strong>${peakB.toFixed(1)}%</strong> of adenosine receptors are blocked
+    (K_d = ${K_d} µM). With a half-life of <strong>${half.toFixed(1)} hours</strong>,
+    blockade at t=16h is <strong>${bed.toFixed(1)}%</strong>.${warn}
+  `;
+
+  drawChart();
+}
+
+function drawChart() {
+  if (!simData) return;
+  const canvas = document.getElementById('chart');
+  const ctx = canvas.getContext('2d');
+  const dpr = window.devicePixelRatio || 1;
+  const rect = canvas.parentElement.getBoundingClientRect();
+  canvas.width = rect.width * dpr;
+  canvas.height = 360 * dpr;
+  canvas.style.width = rect.width + 'px';
+  canvas.style.height = '360px';
+  ctx.scale(dpr, dpr);
+  const W = rect.width, H = 360;
+  const pad = { top: 28, right: 32, bottom: 48, left: 62 };
+  const cW = W - pad.left - pad.right, cH = H - pad.top - pad.bottom;
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = '#140a08';
+  ctx.fillRect(0, 0, W, H);
+
+  const { t, C, B, K_d, n, peakC } = simData;
+  const maxT = t[t.length - 1];
+  const tx = v => pad.left + (v / maxT) * cW;
+
+  if (currentTab === 'concentration') {
+    const maxC = peakC * 1.15 || 1;
+    const ty = v => pad.top + cH - (v / maxC) * cH;
+
+    // Grid
+    ctx.strokeStyle = '#3a2820'; ctx.lineWidth = 1;
+    for (let i = 1; i <= 5; i++) {
+      const y = pad.top + (i / 5) * cH;
+      ctx.beginPath(); ctx.moveTo(pad.left, y); ctx.lineTo(pad.left + cW, y); ctx.stroke();
+    }
+
+    // K_d line
+    if (K_d <= maxC) {
+      ctx.strokeStyle = '#F39E60'; ctx.lineWidth = 1.2; ctx.setLineDash([5, 4]);
+      ctx.beginPath(); ctx.moveTo(pad.left, ty(K_d)); ctx.lineTo(pad.left + cW, ty(K_d)); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = '#F39E60'; ctx.font = '10px JetBrains Mono'; ctx.textAlign = 'left';
+      ctx.fillText(`K_d = ${K_d} µM (50% blockade)`, pad.left + 6, ty(K_d) - 5);
+    }
+
+    // Concentration curve
+    ctx.strokeStyle = '#E16A54'; ctx.lineWidth = 2.5; ctx.setLineDash([]);
+    ctx.beginPath();
+    t.forEach((tv, i) => { i === 0 ? ctx.moveTo(tx(tv), ty(C[i])) : ctx.lineTo(tx(tv), ty(C[i])); });
+    ctx.stroke();
+
+    // Dose markers
+    getDoses().forEach(d => {
+      ctx.strokeStyle = '#00b894'; ctx.lineWidth = 1.5; ctx.setLineDash([3, 3]);
+      ctx.beginPath(); ctx.moveTo(tx(d.t), pad.top); ctx.lineTo(tx(d.t), pad.top + cH); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = '#00b894'; ctx.font = '10px JetBrains Mono'; ctx.textAlign = 'left';
+      ctx.fillText(`☕ ${d.mg}mg`, tx(d.t) + 3, pad.top + 16);
+    });
+
+    // Sleep zone
+    ctx.fillStyle = 'rgba(100,149,237,0.07)';
+    ctx.fillRect(tx(16), pad.top, tx(maxT) - tx(16), cH);
+    ctx.fillStyle = 'rgba(100,149,237,0.5)'; ctx.font = '10px JetBrains Mono'; ctx.textAlign = 'center';
+    if (maxT >= 16) ctx.fillText('sleep', tx(Math.min(20, maxT - 1)), pad.top + 16);
+
+    // Axes + labels
+    drawAxes(ctx, pad, cW, cH, W, H, t, maxT, 'Time (hours)', 'Caffeine Concentration (µM)', maxC);
+
+  } else if (currentTab === 'blockade') {
+    const ty = v => pad.top + cH - (v / 100) * cH;
+
+    ctx.strokeStyle = '#3a2820'; ctx.lineWidth = 1;
+    for (let i = 1; i <= 4; i++) {
+      const y = pad.top + (i / 4) * cH;
+      ctx.beginPath(); ctx.moveTo(pad.left, y); ctx.lineTo(pad.left + cW, y); ctx.stroke();
+    }
+
+    ctx.strokeStyle = '#9a8890'; ctx.lineWidth = 1.2; ctx.setLineDash([5, 4]);
+    ctx.beginPath(); ctx.moveTo(pad.left, ty(50)); ctx.lineTo(pad.left + cW, ty(50)); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = '#9a8890'; ctx.font = '10px JetBrains Mono'; ctx.textAlign = 'left';
+    ctx.fillText('50% blockade', pad.left + 6, ty(50) - 5);
+
+    ctx.fillStyle = 'rgba(100,149,237,0.07)';
+    ctx.fillRect(tx(16), pad.top, tx(Math.max(16.1, maxT)) - tx(16), cH);
+
+    ctx.strokeStyle = '#E16A54'; ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    t.forEach((tv, i) => { i === 0 ? ctx.moveTo(tx(tv), ty(B[i])) : ctx.lineTo(tx(tv), ty(B[i])); });
+    ctx.stroke();
+
+    getDoses().forEach(d => {
+      ctx.strokeStyle = '#00b894'; ctx.lineWidth = 1.2; ctx.setLineDash([3, 3]);
+      ctx.beginPath(); ctx.moveTo(tx(d.t), pad.top); ctx.lineTo(tx(d.t), pad.top + cH); ctx.stroke();
+      ctx.setLineDash([]);
+    });
+
+    drawAxes(ctx, pad, cW, cH, W, H, t, maxT, 'Time (hours)', 'Receptor Blockade (%)', 100);
+
+  } else if (currentTab === 'hill') {
+    const cMax = Math.max(peakC * 1.2, K_d * 3, 20);
+    const ty = v => pad.top + cH - (v / 100) * cH;
+    const txh = v => pad.left + (v / cMax) * cW;
+
+    ctx.strokeStyle = '#3a2820'; ctx.lineWidth = 1;
+    for (let i = 1; i <= 5; i++) {
+      ctx.beginPath(); ctx.moveTo(pad.left, pad.top + (i/5)*cH); ctx.lineTo(pad.left+cW, pad.top + (i/5)*cH); ctx.stroke();
+    }
+
+    // Hill curve
+    ctx.strokeStyle = '#E16A54'; ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    for (let c = 0; c <= cMax; c += cMax / 400) {
+      const b = hillBlockade(c, K_d, n) * 100;
+      c === 0 ? ctx.moveTo(txh(c), ty(b)) : ctx.lineTo(txh(c), ty(b));
+    }
+    ctx.stroke();
+
+    // K_d lines
+    ctx.strokeStyle = '#9F5255'; ctx.lineWidth = 1.3; ctx.setLineDash([5, 4]);
+    ctx.beginPath(); ctx.moveTo(txh(K_d), pad.top); ctx.lineTo(txh(K_d), pad.top + cH); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(pad.left, ty(50)); ctx.lineTo(pad.left + cW, ty(50)); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = '#9F5255'; ctx.font = '10px JetBrains Mono'; ctx.textAlign = 'left';
+    ctx.fillText(`K_d = ${K_d} µM`, txh(K_d) + 4, pad.top + 18);
+
+    // Mark peak
+    const bPeak = hillBlockade(peakC, K_d, n) * 100;
+    ctx.fillStyle = '#F39E60';
+    ctx.beginPath(); ctx.arc(txh(peakC), ty(bPeak), 5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#F39E60'; ctx.font = '10px JetBrains Mono';
+    ctx.fillText(`Peak: ${peakC.toFixed(1)} µM → ${bPeak.toFixed(0)}%`, txh(peakC) + 8, ty(bPeak));
+
+    // Custom axes for Hill curve
+    ctx.strokeStyle = '#c8888a'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(pad.left, pad.top); ctx.lineTo(pad.left, pad.top + cH); ctx.lineTo(pad.left + cW, pad.top + cH); ctx.stroke();
+    ctx.fillStyle = '#c8888a'; ctx.font = '11px JetBrains Mono'; ctx.textAlign = 'center';
+    const stepX = Math.ceil(cMax / 8 / 5) * 5;
+    for (let v = 0; v <= cMax; v += stepX) {
+      ctx.fillText(v, txh(v), pad.top + cH + 18);
+    }
+    ctx.textAlign = 'right';
+    for (let i = 0; i <= 4; i++) {
+      ctx.fillText((i * 25) + '%', pad.left - 6, pad.top + cH - (i / 4) * cH + 4);
+    }
+    ctx.fillStyle = '#f0dde0'; ctx.font = 'bold 12px Source Serif 4'; ctx.textAlign = 'center';
+    ctx.fillText('Caffeine Concentration (µM)', pad.left + cW / 2, H - 6);
+    ctx.save(); ctx.translate(13, pad.top + cH / 2); ctx.rotate(-Math.PI / 2);
+    ctx.fillText('Receptor Blockade (%)', 0, 0); ctx.restore();
+  }
+}
+
+function drawAxes(ctx, pad, cW, cH, W, H, t, maxT, xLabel, yLabel, maxY) {
+  ctx.strokeStyle = '#c8888a'; ctx.lineWidth = 1.5; ctx.setLineDash([]);
+  ctx.beginPath();
+  ctx.moveTo(pad.left, pad.top); ctx.lineTo(pad.left, pad.top + cH);
+  ctx.lineTo(pad.left + cW, pad.top + cH); ctx.stroke();
+  const tx = v => pad.left + (v / maxT) * cW;
+  const ty = v => pad.top + cH - (v / maxY) * cH;
+  ctx.fillStyle = '#c8888a'; ctx.font = '11px JetBrains Mono'; ctx.textAlign = 'center';
+  const step = maxT <= 24 ? 2 : 4;
+  for (let h = 0; h <= maxT; h += step) ctx.fillText(h + 'h', tx(h), pad.top + cH + 18);
+  ctx.textAlign = 'right';
+  for (let i = 0; i <= 5; i++) {
+    const v = maxY * i / 5;
+    ctx.fillText(v.toFixed(maxY > 10 ? 0 : 2), pad.left - 6, ty(v) + 4);
+  }
+  ctx.fillStyle = '#f0dde0'; ctx.font = 'bold 12px Source Serif 4'; ctx.textAlign = 'center';
+  ctx.fillText(xLabel, pad.left + cW / 2, H - 6);
+  ctx.save(); ctx.translate(13, pad.top + cH / 2); ctx.rotate(-Math.PI / 2);
+  ctx.fillText(yLabel, 0, 0); ctx.restore();
+}
+
+window.addEventListener('load', runSimulation);
+window.addEventListener('resize', () => { if (simData) drawChart(); });
+</script>
+</body>
+</html>

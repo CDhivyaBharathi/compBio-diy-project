@@ -1,0 +1,554 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Model 3 — Two-Process Sleep Model Simulator</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=Source+Serif+4:opsz,wght@8..60,300;8..60,400&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ink: #f0e8d8;
+    --ink-light: #c8a888;
+    --paper: #120f08;
+    --paper-dark: #1a1510;
+    --accent: #F39E60;
+    --accent-light: #F3B070;
+    --rule: #3a3020;
+    --model-color: #F39E60;
+    --model-light: #261a0a;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: var(--paper); color: var(--ink); font-family: 'Source Serif 4', serif; font-size: 16px; line-height: 1.7; overflow-x: hidden; }
+
+  nav {
+    background: #5a3010; color: #f5e8d5;
+    padding: 0 40px; display: flex; align-items: center;
+    justify-content: space-between; height: 52px;
+    position: sticky; top: 0; z-index: 100;
+    font-family: 'JetBrains Mono', monospace; font-size: 12px; letter-spacing: 0.05em;
+  }
+  nav .nav-brand { font-weight: 500; opacity: 0.9; }
+  nav .nav-links { display: flex; gap: 28px; }
+  nav .nav-links a { color: #f5e8d5; text-decoration: none; opacity: 0.65; transition: opacity 0.2s; }
+  nav .nav-links a:hover { opacity: 1; }
+  nav .nav-links a.active { opacity: 1; border-bottom: 1px solid #F3B070; padding-bottom: 2px; }
+
+  .model-hero {
+    background: linear-gradient(135deg, #5a3010 0%, #7a5020 100%);
+    color: white; padding: 52px 40px 44px;
+    display: flex; align-items: center; gap: 40px; flex-wrap: wrap;
+  }
+  .model-hero .hero-text { flex: 1; min-width: 280px; }
+  .model-badge {
+    font-family: 'JetBrains Mono', monospace; font-size: 11px;
+    letter-spacing: 0.2em; text-transform: uppercase;
+    background: var(--model-color); color: white;
+    padding: 4px 12px; border-radius: 2px; display: inline-block; margin-bottom: 16px;
+  }
+  .model-hero h1 { font-family: 'Playfair Display', serif; font-size: 2rem; margin-bottom: 10px; }
+  .model-hero p { opacity: 0.65; font-size: 15px; max-width: 480px; }
+  .hero-eq {
+    background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.15);
+    border-radius: 6px; padding: 20px 28px;
+    font-family: 'JetBrains Mono', monospace; font-size: 12px;
+    line-height: 2.2; color: #c0d8c0; white-space: pre;
+  }
+
+  .sim-layout {
+    display: grid; grid-template-columns: 300px 1fr;
+    gap: 0; min-height: calc(100vh - 52px - 160px);
+  }
+
+  .controls-panel {
+    background: var(--paper-dark); border-right: 1px solid var(--rule);
+    padding: 28px 24px; overflow-y: auto;
+  }
+  .controls-panel h2 {
+    font-family: 'JetBrains Mono', monospace; font-size: 11px;
+    letter-spacing: 0.15em; text-transform: uppercase;
+    color: var(--model-color); margin-bottom: 20px;
+    padding-bottom: 10px; border-bottom: 1px solid var(--rule);
+  }
+
+  .control-group { margin-bottom: 20px; }
+  .control-group label {
+    display: flex; justify-content: space-between; align-items: baseline;
+    font-family: 'JetBrains Mono', monospace; font-size: 12px;
+    color: var(--ink); margin-bottom: 5px; letter-spacing: 0.03em;
+  }
+  .control-group label .val { color: var(--model-color); font-weight: 500; font-size: 13px; }
+  .control-group .desc { font-size: 12px; color: var(--ink-light); margin-bottom: 7px; line-height: 1.5; }
+  input[type="range"] { width: 100%; accent-color: var(--model-color); height: 4px; cursor: pointer; }
+
+  .section-divider {
+    font-family: 'JetBrains Mono', monospace; font-size: 10px;
+    letter-spacing: 0.15em; text-transform: uppercase;
+    color: var(--ink-light); opacity: 0.6;
+    margin: 20px 0 14px; padding-top: 14px; border-top: 1px solid var(--rule);
+  }
+
+  .toggle-row {
+    display: flex; align-items: center; gap: 10px; margin-bottom: 14px;
+    font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--ink-light);
+  }
+  input[type="checkbox"] { accent-color: var(--model-color); width: 14px; height: 14px; cursor: pointer; }
+
+  .dose-row {
+    display: flex; gap: 8px; align-items: center; margin-bottom: 8px;
+    font-family: 'JetBrains Mono', monospace; font-size: 11px;
+  }
+  .dose-row label { min-width: 42px; color: var(--ink-light); }
+  .dose-row input[type="number"] {
+    width: 58px; padding: 4px 6px; border: 1px solid var(--rule);
+    border-radius: 3px; font-family: inherit; font-size: 11px;
+    background: var(--paper); color: var(--ink);
+  }
+  .add-dose-btn {
+    width: 100%; padding: 7px; border: 1px dashed var(--rule);
+    background: transparent; color: var(--model-color);
+    font-family: 'JetBrains Mono', monospace; font-size: 11px;
+    letter-spacing: 0.05em; cursor: pointer; border-radius: 3px;
+    transition: background 0.2s; margin-bottom: 8px;
+  }
+  .add-dose-btn:hover { background: var(--model-light); }
+  .remove-btn { background: none; border: none; color: #999; cursor: pointer; font-size: 14px; }
+  .remove-btn:hover { color: #c00; }
+
+  .run-btn {
+    width: 100%; padding: 12px; background: var(--model-color); color: white;
+    border: none; border-radius: 4px; font-family: 'JetBrains Mono', monospace;
+    font-size: 12px; letter-spacing: 0.1em; text-transform: uppercase;
+    cursor: pointer; transition: background 0.2s; margin-top: 8px;
+  }
+  .run-btn:hover { background: var(--accent-light); }
+
+  .chart-area { padding: 28px 32px; background: var(--paper); overflow-y: auto; }
+  .chart-area h2 { font-family: 'Playfair Display', serif; font-size: 1.3rem; margin-bottom: 6px; }
+  .chart-subtitle { font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--ink-light); margin-bottom: 16px; }
+
+  canvas { width: 100% !important; border: 1px solid var(--rule); border-radius: 6px; display: block; margin-bottom: 16px; }
+
+  .legend-row {
+    display: flex; flex-wrap: wrap; gap: 16px; margin-bottom: 16px;
+    font-family: 'JetBrains Mono', monospace; font-size: 11px;
+  }
+  .legend-item { display: flex; align-items: center; gap: 7px; color: var(--ink-light); }
+  .legend-swatch { width: 24px; height: 3px; border-radius: 2px; }
+
+  .stats-row {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+    gap: 10px; margin-top: 4px;
+  }
+  .stat-card {
+    background: var(--paper-dark); border: 1px solid var(--rule);
+    border-radius: 5px; padding: 10px 12px;
+  }
+  .stat-card .stat-label {
+    font-family: 'JetBrains Mono', monospace; font-size: 9px;
+    letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-light); margin-bottom: 3px;
+  }
+  .stat-card .stat-val { font-family: 'JetBrains Mono', monospace; font-size: 17px; font-weight: 500; color: var(--model-color); }
+  .stat-card .stat-unit { font-size: 10px; color: var(--ink-light); }
+
+  .interpretation {
+    margin-top: 14px; background: #261a0a;
+    border-left: 3px solid var(--model-color);
+    padding: 13px 17px; border-radius: 0 4px 4px 0;
+    font-size: 14px; color: var(--ink-light); line-height: 1.6;
+  }
+  .interpretation strong { color: var(--ink); }
+
+  footer {
+    background: #5a3010; color: #f5e8d5; text-align: center;
+    padding: 32px; font-family: 'JetBrains Mono', monospace; font-size: 11px; opacity: 0.8;
+  }
+  @media (max-width: 768px) {
+    .sim-layout { grid-template-columns: 1fr; }
+    .controls-panel { border-right: none; border-bottom: 1px solid var(--rule); }
+  }
+
+  @media (max-width: 600px) {
+    nav { padding: 0 16px; height: auto; flex-wrap: wrap; padding-top: 10px; padding-bottom: 10px; gap: 6px; }
+    nav .nav-links { gap: 14px; flex-wrap: wrap; }
+    .model-hero { padding: 28px 20px 24px; gap: 24px; }
+    .model-hero h1 { font-size: 1.5rem; }
+    .hero-eq { white-space: pre-wrap; font-size: 11.5px; padding: 14px 16px; word-break: break-word; }
+    .controls-panel { padding: 20px 16px; }
+    .chart-area { padding: 20px 16px; }
+    .stats-row { grid-template-columns: 1fr 1fr; }
+    input[type="range"] { height: 6px; }
+    .dose-row input[type="number"] { width: 50px; }
+  }
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="nav-links">
+    <a href="index.html">Manuscript</a>
+    <a href="model1.html">Model 1</a>
+    <a href="model2.html">Model 2</a>
+    <a href="model3.html" class="active">Model 3</a>
+  </div>
+</nav>
+
+<div class="model-hero">
+  <div class="hero-text">
+    <span class="model-badge">Model 03 · Borbély</span>
+    <h1>Two-Process Sleep Model</h1>
+    <p>The unified model: homeostatic sleep pressure + circadian rhythm + caffeine blockade. See how your alertness evolves across 24 hours based on sleep schedule and caffeine intake.</p>
+  </div>
+  <div class="hero-eq">S rises during wake, decays during sleep
+C(t) = A_c · cos(2π·t/24 + φ)
+
+Alertness = C(t) − S(t) + Blockade(t)</div>
+</div>
+
+<div class="sim-layout">
+  <div class="controls-panel">
+    <h2>Sleep Homeostasis (Process S)</h2>
+
+    <div class="control-group">
+      <label>r_rise <span class="val" id="rr-val">0.18</span> hr⁻¹</label>
+      <div class="desc">Rate at which sleep pressure builds during wakefulness.</div>
+      <input type="range" id="r_rise" min="0.05" max="0.5" step="0.01" value="0.18"
+             oninput="document.getElementById('rr-val').textContent=parseFloat(this.value).toFixed(2)">
+    </div>
+
+    <div class="control-group">
+      <label>r_decay <span class="val" id="rd-val">0.35</span> hr⁻¹</label>
+      <div class="desc">Rate at which sleep pressure clears during sleep.</div>
+      <input type="range" id="r_decay" min="0.05" max="0.8" step="0.01" value="0.35"
+             oninput="document.getElementById('rd-val').textContent=parseFloat(this.value).toFixed(2)">
+    </div>
+
+    <div class="section-divider">Circadian Rhythm (Process C)</div>
+
+    <div class="control-group">
+      <label>Amplitude <span class="val" id="ac-val">0.50</span></label>
+      <div class="desc">Strength of the circadian oscillation.</div>
+      <input type="range" id="A_c" min="0.1" max="1.0" step="0.05" value="0.5"
+             oninput="document.getElementById('ac-val').textContent=parseFloat(this.value).toFixed(2)">
+    </div>
+
+    <div class="control-group">
+      <label>Phase φ <span class="val" id="phi-val">-1.57</span> rad</label>
+      <div class="desc">Shifts peak alertness time. Default = alertness peak ~10am.</div>
+      <input type="range" id="phi" min="-3.14" max="3.14" step="0.1" value="-1.57"
+             oninput="document.getElementById('phi-val').textContent=parseFloat(this.value).toFixed(2)">
+    </div>
+
+    <div class="section-divider">Sleep Schedule</div>
+
+    <div class="control-group">
+      <label>Wake time <span class="val" id="wt-val">0</span> h</label>
+      <input type="range" id="wake_time" min="0" max="12" step="0.5" value="0"
+             oninput="document.getElementById('wt-val').textContent=parseFloat(this.value).toFixed(1)">
+    </div>
+
+    <div class="control-group">
+      <label>Bedtime <span class="val" id="bt-val">16</span> h</label>
+      <input type="range" id="bed_time" min="18" max="24" step="0.5" value="22"
+             oninput="document.getElementById('bt-val').textContent=parseFloat(this.value).toFixed(1)">
+    </div>
+
+    <div class="section-divider">Caffeine Doses</div>
+
+    <div class="toggle-row">
+      <input type="checkbox" id="enable_caffeine" checked>
+      <label for="enable_caffeine">Enable caffeine effect</label>
+    </div>
+
+    <div id="caffeine-params">
+      <div class="control-group">
+        <label>K_d <span class="val" id="kd-val">10.0</span> µM</label>
+        <div class="desc">Receptor affinity (50% blockade threshold).</div>
+        <input type="range" id="K_d" min="2" max="40" step="0.5" value="10"
+               oninput="document.getElementById('kd-val').textContent=parseFloat(this.value).toFixed(1)">
+      </div>
+      <div class="control-group">
+        <label>k_e <span class="val" id="ke-val">0.116</span> hr⁻¹</label>
+        <div class="desc">Caffeine elimination rate (half-life = ln2/k_e).</div>
+        <input type="range" id="k_e" min="0.05" max="0.4" step="0.005" value="0.1155"
+               oninput="document.getElementById('ke-val').textContent=parseFloat(this.value).toFixed(3)">
+      </div>
+
+      <div id="dose-list-m3">
+        <div class="dose-row">
+          <label>t =</label>
+          <input type="number" class="dose-time" value="2" min="0" max="23"> h,
+          <input type="number" class="dose-mg" value="150" min="50" max="600" style="width:55px"> mg
+        </div>
+      </div>
+      <button class="add-dose-btn" onclick="addDose()">+ Add dose</button>
+    </div>
+
+    <button class="run-btn" onclick="runSimulation()">▶ Run Simulation</button>
+  </div>
+
+  <div class="chart-area">
+    <h2>24-Hour Alertness Prediction</h2>
+    <p class="chart-subtitle">Extended Borbély two-process model with caffeine blockade term</p>
+
+    <canvas id="chart" height="400"></canvas>
+
+    <div class="legend-row">
+      <div class="legend-item"><div class="legend-swatch" style="background:#F39E60"></div>Alertness (with caffeine)</div>
+      <div class="legend-item"><div class="legend-swatch" style="background:#F39E60; opacity:0.3; border-top: 2px dashed #F39E60"></div>Alertness (no caffeine)</div>
+      <div class="legend-item"><div class="legend-swatch" style="background:#E16A54"></div>Circadian C(t)</div>
+      <div class="legend-item"><div class="legend-swatch" style="background:#9F5255"></div>Sleep pressure S(t)</div>
+      <div class="legend-item"><div class="legend-swatch" style="background:#F3B070; border-top: 2px dashed #F3B070"></div>Blockade(t)</div>
+    </div>
+
+    <div class="stats-row">
+      <div class="stat-card">
+        <div class="stat-label">Peak Alertness</div>
+        <div class="stat-val" id="stat-alert-peak">—</div>
+        <div class="stat-unit">time of day</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Afternoon Trough</div>
+        <div class="stat-val" id="stat-trough">—</div>
+        <div class="stat-unit">lowest alertness</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Caffeine Boost</div>
+        <div class="stat-val" id="stat-boost">—</div>
+        <div class="stat-unit">vs. no caffeine</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Sleep Pressure @ Bed</div>
+        <div class="stat-val" id="stat-sbedtime">—</div>
+        <div class="stat-unit">normalised</div>
+      </div>
+    </div>
+
+    <div class="interpretation" id="interpretation">
+      Run the simulation to see biological interpretation.
+    </div>
+  </div>
+</div>
+
+<footer>Model 3 · Borbély Two-Process + Caffeine · Caffeine × Sleep Project</footer>
+
+<script>
+let doseCount = 1;
+
+function addDose() {
+  const list = document.getElementById('dose-list-m3');
+  const row = document.createElement('div');
+  row.className = 'dose-row';
+  row.innerHTML = `
+    <label>t =</label>
+    <input type="number" class="dose-time" value="8" min="0" max="23"> h,
+    <input type="number" class="dose-mg" value="150" min="50" max="600" style="width:55px"> mg
+    <button class="remove-btn" onclick="this.parentElement.remove()">×</button>
+  `;
+  list.appendChild(row);
+}
+
+function getDoses() {
+  return Array.from(document.querySelectorAll('#dose-list-m3 .dose-row')).map(r => ({
+    t: parseFloat(r.querySelector('.dose-time').value) || 0,
+    mg: parseFloat(r.querySelector('.dose-mg').value) || 150
+  })).sort((a, b) => a.t - b.t);
+}
+
+function mgToUmol(mg) { return (mg / 194.19) * 1000; }
+function hillBlockade(C, Kd, n=1) { return C / (C + Kd); }
+
+function runSimulation() {
+  const r_rise  = parseFloat(document.getElementById('r_rise').value);
+  const r_decay = parseFloat(document.getElementById('r_decay').value);
+  const A_c     = parseFloat(document.getElementById('A_c').value);
+  const phi     = parseFloat(document.getElementById('phi').value);
+  const wake_t  = parseFloat(document.getElementById('wake_time').value);
+  const bed_t   = parseFloat(document.getElementById('bed_time').value);
+  const K_d     = parseFloat(document.getElementById('K_d').value);
+  const k_e     = parseFloat(document.getElementById('k_e').value);
+  const caffEnabled = document.getElementById('enable_caffeine').checked;
+  const doses   = getDoses();
+
+  const dt = 0.02, dur = 24;
+  const steps = Math.round(dur / dt);
+  const t=[], S=[], C_circ=[], Blk=[], Alert=[], Alert_nc=[];
+  let s = 0.1, A_gut = 0, C_plasma = 0;
+
+  for (let i = 0; i <= steps; i++) {
+    const time = i * dt;
+    const isAwake = (time >= wake_t && time < bed_t) ? 1 : 0;
+
+    // Process S
+    const dS = isAwake ? r_rise * (1 - s) : -r_decay * s;
+    s += dS * dt;
+    if (s < 0) s = 0; if (s > 1) s = 1;
+
+    // Circadian
+    const circ = A_c * Math.cos(2 * Math.PI * time / 24 + phi);
+
+    // Caffeine PK
+    if (caffEnabled) {
+      doses.forEach(d => {
+        if (Math.abs(time - d.t) < dt / 2) A_gut += mgToUmol(d.mg);
+      });
+      const dAg = -1.5 * A_gut;
+      const dCp = (1.5 * A_gut) / 37 - k_e * C_plasma;
+      A_gut    += dAg * dt; if (A_gut < 0) A_gut = 0;
+      C_plasma += dCp * dt; if (C_plasma < 0) C_plasma = 0;
+    }
+
+    const blk = caffEnabled ? hillBlockade(C_plasma, K_d) : 0;
+    const alert    = circ - s + blk;
+    const alert_nc = circ - s;
+
+    t.push(time); S.push(s); C_circ.push(circ);
+    Blk.push(blk); Alert.push(alert); Alert_nc.push(alert_nc);
+  }
+
+  // Stats
+  const wakeIdxs = t.map((v,i) => v >= wake_t && v < bed_t ? i : -1).filter(i => i >= 0);
+  const aftIdxs  = t.map((v,i) => v >= 12 && v < 16 ? i : -1).filter(i => i >= 0);
+
+  let peakAlertIdx = 0, peakAlertVal = -Infinity;
+  wakeIdxs.forEach(i => { if (Alert[i] > peakAlertVal) { peakAlertVal = Alert[i]; peakAlertIdx = i; } });
+
+  let troughVal = Infinity;
+  aftIdxs.forEach(i => { if (Alert[i] < troughVal) troughVal = Alert[i]; });
+
+  const bedIdx = t.findIndex(v => v >= bed_t);
+  const sAtBed = bedIdx >= 0 ? S[bedIdx] : 0;
+
+  const boostArr = Alert.map((a, i) => a - Alert_nc[i]);
+  const maxBoost = Math.max(...boostArr);
+
+  document.getElementById('stat-alert-peak').textContent = `${t[peakAlertIdx].toFixed(1)}h`;
+  document.getElementById('stat-trough').textContent     = troughVal.toFixed(3);
+  document.getElementById('stat-boost').textContent      = `+${maxBoost.toFixed(3)}`;
+  document.getElementById('stat-sbedtime').textContent   = sAtBed.toFixed(3);
+
+  document.getElementById('interpretation').innerHTML = `
+    <strong>Biological interpretation:</strong>
+    Peak alertness occurs at <strong>t = ${t[peakAlertIdx].toFixed(1)}h</strong>
+    (${peakAlertVal.toFixed(2)} units), driven by the intersection of low sleep pressure
+    and high circadian drive. The afternoon trough (12–16h) reaches <strong>${troughVal.toFixed(3)}</strong>,
+    reflecting the well-known post-lunch dip from circadian Process C.
+    ${caffEnabled
+      ? `Caffeine provides a maximum alertness boost of <strong>+${maxBoost.toFixed(3)}</strong> above baseline.
+         At bedtime (t=${bed_t}h), accumulated sleep pressure is <strong>${sAtBed.toFixed(3)}</strong>.`
+      : 'Enable caffeine to see how dosing affects the alertness curve.'}
+  `;
+
+  drawChart(t, S, C_circ, Blk, Alert, Alert_nc, wake_t, bed_t, caffEnabled, doses);
+}
+
+function drawChart(t, S, C_circ, Blk, Alert, Alert_nc, wake_t, bed_t, caffEnabled, doses) {
+  const canvas = document.getElementById('chart');
+  const ctx = canvas.getContext('2d');
+  const dpr = window.devicePixelRatio || 1;
+  const rect = canvas.parentElement.getBoundingClientRect();
+  canvas.width = rect.width * dpr;
+  canvas.height = 400 * dpr;
+  canvas.style.width = rect.width + 'px';
+  canvas.style.height = '400px';
+  ctx.scale(dpr, dpr);
+  const W = rect.width, H = 400;
+  const pad = { top: 28, right: 30, bottom: 48, left: 62 };
+  const cW = W - pad.left - pad.right, cH = H - pad.top - pad.bottom;
+
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = '#120f08';
+  ctx.fillRect(0, 0, W, H);
+
+  const allVals = [...Alert, ...Alert_nc, ...S, ...C_circ, ...Blk];
+  const minV = Math.min(...allVals) - 0.05;
+  const maxV = Math.max(...allVals) + 0.05;
+  const range = maxV - minV || 1;
+
+  const tx = v => pad.left + (v / 24) * cW;
+  const ty = v => pad.top + cH - ((v - minV) / range) * cH;
+
+  // Sleep shading
+  ctx.fillStyle = 'rgba(100, 149, 237, 0.07)';
+  if (wake_t > 0) ctx.fillRect(pad.left, pad.top, tx(wake_t) - pad.left, cH);
+  ctx.fillRect(tx(bed_t), pad.top, pad.left + cW - tx(bed_t), cH);
+
+  // Grid lines
+  ctx.strokeStyle = '#3a3020'; ctx.lineWidth = 1;
+  for (let i = 1; i <= 6; i++) {
+    const y = pad.top + (i / 6) * cH;
+    ctx.beginPath(); ctx.moveTo(pad.left, y); ctx.lineTo(pad.left + cW, y); ctx.stroke();
+  }
+
+  // Zero line
+  if (minV < 0 && maxV > 0) {
+    ctx.strokeStyle = '#5a4a30'; ctx.lineWidth = 1; ctx.setLineDash([4, 3]);
+    ctx.beginPath(); ctx.moveTo(pad.left, ty(0)); ctx.lineTo(pad.left + cW, ty(0)); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = '#8a8070'; ctx.font = '10px JetBrains Mono'; ctx.textAlign = 'left';
+    ctx.fillText('0', pad.left + 4, ty(0) - 4);
+  }
+
+  // Draw line helper
+  function drawLine(arr, color, width, dash=[]) {
+    ctx.strokeStyle = color; ctx.lineWidth = width; ctx.setLineDash(dash);
+    ctx.beginPath();
+    t.forEach((tv, i) => { i === 0 ? ctx.moveTo(tx(tv), ty(arr[i])) : ctx.lineTo(tx(tv), ty(arr[i])); });
+    ctx.stroke(); ctx.setLineDash([]);
+  }
+
+  // No-caffeine alertness (dashed, faint)
+  drawLine(Alert_nc, 'rgba(243,158,96,0.25)', 1.5, [5, 4]);
+
+  // Component curves
+  drawLine(S,      '#9F5255', 1.5);
+  drawLine(C_circ, '#E16A54', 1.5);
+  if (caffEnabled) drawLine(Blk, '#F3B070', 1.5, [4, 3]);
+
+  // Main alertness curve
+  drawLine(Alert, '#7C444F', 2.8);
+
+  // Dose markers
+  if (caffEnabled) {
+    doses.forEach(d => {
+      ctx.strokeStyle = '#9F5255'; ctx.lineWidth = 1.2; ctx.setLineDash([3, 3]);
+      ctx.beginPath(); ctx.moveTo(tx(d.t), pad.top); ctx.lineTo(tx(d.t), pad.top + cH); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = '#9F5255'; ctx.font = '10px JetBrains Mono'; ctx.textAlign = 'center';
+      ctx.fillText(`☕`, tx(d.t), pad.top + 14);
+    });
+  }
+
+  // Sleep zone labels
+  ctx.fillStyle = 'rgba(100,149,237,0.45)'; ctx.font = '10px JetBrains Mono'; ctx.textAlign = 'center';
+  if (wake_t > 1) ctx.fillText('sleep', tx(wake_t / 2), pad.top + 18);
+  if (bed_t < 23) ctx.fillText('sleep', tx((bed_t + 24) / 2), pad.top + 18);
+
+  // Axes
+  ctx.strokeStyle = '#c8a888'; ctx.lineWidth = 1.5; ctx.setLineDash([]);
+  ctx.beginPath();
+  ctx.moveTo(pad.left, pad.top); ctx.lineTo(pad.left, pad.top + cH);
+  ctx.lineTo(pad.left + cW, pad.top + cH); ctx.stroke();
+
+  ctx.fillStyle = '#c8a888'; ctx.font = '11px JetBrains Mono'; ctx.textAlign = 'center';
+  for (let h = 0; h <= 24; h += 2) {
+    ctx.fillText(h + 'h', tx(h), pad.top + cH + 18);
+    ctx.beginPath(); ctx.moveTo(tx(h), pad.top + cH); ctx.lineTo(tx(h), pad.top + cH + 5); ctx.stroke();
+  }
+
+  ctx.textAlign = 'right';
+  for (let i = 0; i <= 5; i++) {
+    const v = minV + (i / 5) * range;
+    ctx.fillText(v.toFixed(2), pad.left - 6, ty(v) + 4);
+  }
+
+  ctx.fillStyle = '#f0e8d8'; ctx.font = 'bold 12px Source Serif 4'; ctx.textAlign = 'center';
+  ctx.fillText('Time of Day (hours)', pad.left + cW / 2, H - 6);
+  ctx.save(); ctx.translate(13, pad.top + cH / 2); ctx.rotate(-Math.PI / 2);
+  ctx.fillText('Normalised Units', 0, 0); ctx.restore();
+}
+
+window.addEventListener('load', runSimulation);
+window.addEventListener('resize', runSimulation);
+</script>
+</body>
+</html>

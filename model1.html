@@ -1,0 +1,480 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Model 1 — Adenosine Dynamics Simulator</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=Source+Serif+4:opsz,wght@8..60,300;8..60,400&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ink: #f0dde0;
+    --ink-light: #c8999f;
+    --paper: #140a0c;
+    --paper-dark: #1c1012;
+    --accent: #9F5255;
+    --accent-light: #E16A54;
+    --rule: #3a2028;
+    --model-color: #9F5255;
+    --model-light: #2a1515;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: var(--paper); color: var(--ink); font-family: 'Source Serif 4', serif; font-size: 16px; line-height: 1.7; overflow-x: hidden; }
+
+  nav {
+    background: #5a2030; color: #f5e0e3;
+    padding: 0 40px; display: flex; align-items: center;
+    justify-content: space-between; height: 52px;
+    position: sticky; top: 0; z-index: 100;
+    font-family: 'JetBrains Mono', monospace; font-size: 12px; letter-spacing: 0.05em;
+  }
+  nav .nav-brand { font-weight: 500; opacity: 0.9; }
+  nav .nav-links { display: flex; gap: 28px; }
+  nav .nav-links a { color: #f5e0e3; text-decoration: none; opacity: 0.65; transition: opacity 0.2s; }
+  nav .nav-links a:hover { opacity: 1; }
+  nav .nav-links a.active { opacity: 1; border-bottom: 1px solid #E16A54; padding-bottom: 2px; }
+
+  .model-hero {
+    background: linear-gradient(135deg, #5a2030 0%, #7C444F 100%);
+    color: white; padding: 52px 40px 44px;
+    display: flex; align-items: center; gap: 40px; flex-wrap: wrap;
+  }
+  .model-hero .hero-text { flex: 1; min-width: 280px; }
+  .model-badge {
+    font-family: 'JetBrains Mono', monospace; font-size: 11px;
+    letter-spacing: 0.2em; text-transform: uppercase;
+    background: var(--accent); color: white;
+    padding: 4px 12px; border-radius: 2px; display: inline-block; margin-bottom: 16px;
+  }
+  .model-hero h1 { font-family: 'Playfair Display', serif; font-size: 2rem; margin-bottom: 10px; }
+  .model-hero p { opacity: 0.65; font-size: 15px; max-width: 480px; }
+  .hero-eq {
+    background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.15);
+    border-radius: 6px; padding: 20px 28px;
+    font-family: 'JetBrains Mono', monospace; font-size: 13px;
+    line-height: 2.2; color: #e8d5c0; white-space: pre;
+  }
+
+  .sim-layout {
+    display: grid; grid-template-columns: 300px 1fr;
+    gap: 0; min-height: calc(100vh - 52px - 160px);
+  }
+
+  /* ── CONTROLS PANEL ── */
+  .controls-panel {
+    background: var(--paper-dark); border-right: 1px solid var(--rule);
+    padding: 28px 24px; overflow-y: auto;
+  }
+  .controls-panel h2 {
+    font-family: 'JetBrains Mono', monospace; font-size: 11px;
+    letter-spacing: 0.15em; text-transform: uppercase;
+    color: var(--model-color); margin-bottom: 20px;
+    padding-bottom: 10px; border-bottom: 1px solid var(--rule);
+  }
+
+  .control-group { margin-bottom: 22px; }
+  .control-group label {
+    display: flex; justify-content: space-between; align-items: baseline;
+    font-family: 'JetBrains Mono', monospace; font-size: 12px;
+    color: var(--ink); margin-bottom: 6px; letter-spacing: 0.03em;
+  }
+  .control-group label .val {
+    color: var(--model-color); font-weight: 500; font-size: 13px;
+  }
+  .control-group .desc {
+    font-size: 12px; color: var(--ink-light); margin-bottom: 8px; line-height: 1.5;
+  }
+  input[type="range"] {
+    width: 100%; accent-color: var(--model-color);
+    height: 4px; cursor: pointer;
+  }
+
+  .section-divider {
+    font-family: 'JetBrains Mono', monospace; font-size: 10px;
+    letter-spacing: 0.15em; text-transform: uppercase;
+    color: var(--ink-light); opacity: 0.6;
+    margin: 24px 0 16px; padding-top: 16px;
+    border-top: 1px solid var(--rule);
+  }
+
+  /* ── SLEEP SCHEDULE ── */
+  .sleep-schedule {
+    background: var(--paper-dark); border: 1px solid var(--rule);
+    border-radius: 6px; padding: 14px; margin-bottom: 16px;
+  }
+  .sleep-row {
+    display: flex; gap: 8px; align-items: center;
+    margin-bottom: 8px; font-family: 'JetBrains Mono', monospace; font-size: 11px;
+  }
+  .sleep-row label { min-width: 50px; color: var(--ink-light); }
+  .sleep-row input[type="number"] {
+    width: 52px; padding: 4px 6px; border: 1px solid var(--rule);
+    border-radius: 3px; font-family: inherit; font-size: 11px;
+    background: var(--paper); color: var(--ink);
+  }
+  .sleep-row .state-badge {
+    padding: 2px 8px; border-radius: 10px; font-size: 10px; letter-spacing: 0.05em;
+  }
+  .state-badge.wake { background: #2a1a08; color: #F39E60; }
+  .state-badge.sleep { background: #0e1a2a; color: #90b8e0; }
+
+  .run-btn {
+    width: 100%; padding: 12px; background: var(--model-color); color: white;
+    border: none; border-radius: 4px; font-family: 'JetBrains Mono', monospace;
+    font-size: 12px; letter-spacing: 0.1em; text-transform: uppercase;
+    cursor: pointer; transition: background 0.2s; margin-top: 8px;
+  }
+  .run-btn:hover { background: var(--accent-light); }
+
+  /* ── CHART AREA ── */
+  .chart-area {
+    padding: 28px 32px; background: var(--paper); overflow-y: auto;
+  }
+  .chart-area h2 {
+    font-family: 'Playfair Display', serif; font-size: 1.3rem;
+    margin-bottom: 6px; color: var(--ink);
+  }
+  .chart-subtitle {
+    font-family: 'JetBrains Mono', monospace; font-size: 11px;
+    color: var(--ink-light); margin-bottom: 24px; letter-spacing: 0.03em;
+  }
+
+  canvas { width: 100% !important; border: 1px solid var(--rule); border-radius: 6px; }
+
+  .stats-row {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 12px; margin-top: 20px;
+  }
+  .stat-card {
+    background: var(--paper-dark); border: 1px solid var(--rule);
+    border-radius: 5px; padding: 12px 14px;
+  }
+  .stat-card .stat-label {
+    font-family: 'JetBrains Mono', monospace; font-size: 10px;
+    letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-light);
+    margin-bottom: 4px;
+  }
+  .stat-card .stat-val {
+    font-family: 'JetBrains Mono', monospace; font-size: 18px;
+    font-weight: 500; color: var(--model-color);
+  }
+  .stat-card .stat-unit { font-size: 11px; color: var(--ink-light); }
+
+  .interpretation {
+    margin-top: 20px; background: #2a1515;
+    border-left: 3px solid var(--model-color);
+    padding: 14px 18px; border-radius: 0 4px 4px 0;
+    font-size: 14px; color: var(--ink-light); line-height: 1.6;
+  }
+  .interpretation strong { color: var(--ink); }
+
+  footer {
+    background: #5a2030; color: #f5e0e3; text-align: center;
+    padding: 32px; font-family: 'JetBrains Mono', monospace; font-size: 11px; opacity: 0.8;
+  }
+
+  @media (max-width: 768px) {
+    .sim-layout { grid-template-columns: 1fr; }
+    .controls-panel { border-right: none; border-bottom: 1px solid var(--rule); }
+  }
+
+  @media (max-width: 600px) {
+    nav { padding: 0 16px; height: auto; flex-wrap: wrap; padding-top: 10px; padding-bottom: 10px; gap: 6px; }
+    nav .nav-links { gap: 14px; flex-wrap: wrap; }
+    .model-hero { padding: 28px 20px 24px; gap: 24px; }
+    .model-hero h1 { font-size: 1.5rem; }
+    .hero-eq { white-space: pre-wrap; font-size: 11.5px; padding: 14px 16px; word-break: break-word; }
+    .controls-panel { padding: 20px 16px; }
+    .chart-area { padding: 20px 16px; }
+    .stats-row { grid-template-columns: 1fr 1fr; }
+    input[type="range"] { height: 6px; }
+  }
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="nav-links">
+    <a href="index.html">Manuscript</a>
+    <a href="model1.html" class="active">Model 1</a>
+    <a href="model2.html">Model 2</a>
+    <a href="model3.html">Model 3</a>
+  </div>
+</nav>
+
+<div class="model-hero">
+  <div class="hero-text">
+    <span class="model-badge">Model 01 · ODE</span>
+    <h1>Adenosine Dynamics</h1>
+    <p>Simulate adenosine buildup and sleep debt accumulation over multiple days. Adjust sleep duration to see how chronic sleep restriction causes adenosine to rise day by day.</p>
+  </div>
+  <div class="hero-eq">dA/dt = k_prod · W(t) − k_clear · A(t)
+
+W(t) = 1  if t mod 24 &lt; T_wake
+W(t) = 0  if t mod 24 ≥ T_wake</div>
+</div>
+
+<div class="sim-layout">
+  <div class="controls-panel">
+    <h2>Parameters</h2>
+
+    <div class="control-group">
+      <label>k_prod <span class="val" id="kp-val">0.50</span> hr⁻¹</label>
+      <div class="desc">Adenosine production rate during wakefulness. Higher = faster buildup.</div>
+      <input type="range" id="k_prod" min="0.05" max="1.00" step="0.01" value="0.5"
+             oninput="document.getElementById('kp-val').textContent=parseFloat(this.value).toFixed(2)">
+    </div>
+
+    <div class="control-group">
+      <label>k_clear <span class="val" id="kc-val">0.10</span> hr⁻¹</label>
+      <div class="desc">Adenosine clearance rate during sleep. Higher = faster recovery.</div>
+      <input type="range" id="k_clear" min="0.01" max="0.50" step="0.01" value="0.1"
+             oninput="document.getElementById('kc-val').textContent=parseFloat(this.value).toFixed(2)">
+    </div>
+
+    <div class="control-group">
+      <label>A₀ (initial) <span class="val" id="a0-val">0.00</span></label>
+      <div class="desc">Adenosine at t=0. 0 = fully rested.</div>
+      <input type="range" id="A0" min="0" max="1.0" step="0.01" value="0"
+             oninput="document.getElementById('a0-val').textContent=parseFloat(this.value).toFixed(2)">
+    </div>
+
+    <div class="section-divider">Sleep / Wake Schedule (repeating daily)</div>
+
+    <div class="control-group">
+      <label>Hours awake / day <span class="val" id="wake-val">19</span> hrs</label>
+      <div class="desc">Awake from 0h to T_wake each day; asleep the rest. Default 19h awake = 5h sleep (sleep debt scenario).</div>
+      <input type="range" id="t_wake" min="12" max="23" step="0.5" value="19"
+             oninput="document.getElementById('wake-val').textContent=parseFloat(this.value).toFixed(1)">
+    </div>
+
+    <div class="control-group">
+      <label>Simulation duration <span class="val" id="dur-val">96</span> hrs</label>
+      <div class="desc">96 hrs = 4 full days (matches the Python model).</div>
+      <input type="range" id="duration" min="24" max="192" step="24" value="96"
+             oninput="document.getElementById('dur-val').textContent=this.value">
+    </div>
+
+    <button class="run-btn" onclick="runSimulation()">▶ Run Simulation</button>
+  </div>
+
+  <div class="chart-area">
+    <h2>Adenosine Concentration Over Time</h2>
+    <p class="chart-subtitle">Sleep debt accumulation — adenosine rises each day when sleep is insufficient</p>
+    <canvas id="chart" height="380"></canvas>
+
+    <div class="stats-row">
+      <div class="stat-card">
+        <div class="stat-label">Peak Adenosine</div>
+        <div class="stat-val" id="stat-peak">—</div>
+        <div class="stat-unit">concentration units</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Wake Steady State</div>
+        <div class="stat-val" id="stat-ss">—</div>
+        <div class="stat-unit">k_prod / k_clear</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Clearance Half-time</div>
+        <div class="stat-val" id="stat-half">—</div>
+        <div class="stat-unit">hours</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Final Adenosine</div>
+        <div class="stat-val" id="stat-final">—</div>
+        <div class="stat-unit">end of simulation</div>
+      </div>
+    </div>
+
+    <div class="interpretation" id="interpretation">
+      Run the simulation to see biological interpretation.
+    </div>
+  </div>
+</div>
+
+<footer>Model 1 · Adenosine ODE · Caffeine × Sleep Project</footer>
+
+<script>
+// ── W(t): cyclic wake/sleep function (mirrors model1_dhivya.py) ────────────
+// Returns 1 if awake, 0 if asleep based on position within the 24-hour cycle
+function wakeState(t, tWake) {
+  return (t % 24 < tWake) ? 1 : 0;
+}
+
+// ── ODE SOLVER (Euler method, mirrors solve_ivp in Python) ─────────────────
+function solveAdenosineODE(k_prod, k_clear, A0, tWake, duration, dt = 0.05) {
+  const t = [], A = [], W = [];
+  let a = A0;
+  for (let time = 0; time <= duration; time += dt) {
+    const w = wakeState(time, tWake);
+    t.push(time);
+    A.push(a);
+    W.push(w);
+    const dAdt = k_prod * w - k_clear * a;
+    a += dAdt * dt;
+    if (a < 0) a = 0;
+  }
+  return { t, A, W };
+}
+
+// ── DRAW CHART ─────────────────────────────────────────────────────────────
+function drawChart(t, A, tWake, duration) {
+  const canvas = document.getElementById('chart');
+  const ctx = canvas.getContext('2d');
+  const dpr = window.devicePixelRatio || 1;
+  const rect = canvas.parentElement.getBoundingClientRect();
+  canvas.width = rect.width * dpr;
+  canvas.height = 380 * dpr;
+  canvas.style.width = rect.width + 'px';
+  canvas.style.height = '380px';
+  ctx.scale(dpr, dpr);
+  const W_px = rect.width, H_px = 380;
+  const pad = { top: 30, right: 30, bottom: 50, left: 64 };
+  const cW = W_px - pad.left - pad.right;
+  const cH = H_px - pad.top - pad.bottom;
+
+  ctx.clearRect(0, 0, W_px, H_px);
+  ctx.fillStyle = '#140a0c';
+  ctx.fillRect(0, 0, W_px, H_px);
+
+  const maxA = Math.max(...A) * 1.15 || 1;
+  const maxT = t[t.length - 1];
+  const tx = v => pad.left + (v / maxT) * cW;
+  const ty = v => pad.top + cH - (v / maxA) * cH;
+
+  // Shade repeating sleep windows (one per day, mirroring the Python axvspan loop)
+  const days = Math.ceil(duration / 24);
+  for (let d = 0; d < days; d++) {
+    const sleepStart = tWake + d * 24;
+    const sleepEnd   = Math.min(24 + d * 24, duration);
+    if (sleepStart < duration) {
+      ctx.fillStyle = d === 0 ? 'rgba(100,149,237,0.13)' : 'rgba(100,149,237,0.13)';
+      ctx.fillRect(tx(sleepStart), pad.top, tx(sleepEnd) - tx(sleepStart), cH);
+      // label each sleep band
+      const midX = tx((sleepStart + sleepEnd) / 2);
+      ctx.fillStyle = 'rgba(100,149,237,0.55)';
+      ctx.font = '10px JetBrains Mono';
+      ctx.textAlign = 'center';
+      ctx.fillText('sleep', midX, pad.top + 14);
+    }
+  }
+
+  // Grid lines
+  ctx.strokeStyle = '#3a2028'; ctx.lineWidth = 1;
+  for (let i = 0; i <= 5; i++) {
+    const y = pad.top + (i / 5) * cH;
+    ctx.beginPath(); ctx.moveTo(pad.left, y); ctx.lineTo(pad.left + cW, y); ctx.stroke();
+  }
+
+  // Day boundary markers
+  ctx.strokeStyle = '#5a3040'; ctx.lineWidth = 1; ctx.setLineDash([3, 3]);
+  for (let d = 1; d <= days; d++) {
+    const x = tx(d * 24);
+    if (d * 24 <= duration) {
+      ctx.beginPath(); ctx.moveTo(x, pad.top); ctx.lineTo(x, pad.top + cH); ctx.stroke();
+      ctx.fillStyle = '#8a7080'; ctx.font = '10px JetBrains Mono'; ctx.textAlign = 'center';
+      ctx.fillText(`Day ${d + 1}`, x, pad.top + cH + 32);
+    }
+  }
+  ctx.setLineDash([]);
+
+  // Steady state line
+  const ss = parseFloat(document.getElementById('k_prod').value) /
+             parseFloat(document.getElementById('k_clear').value);
+  if (ss <= maxA) {
+    ctx.strokeStyle = '#E16A54'; ctx.lineWidth = 1.2; ctx.setLineDash([5, 4]);
+    ctx.beginPath(); ctx.moveTo(pad.left, ty(ss)); ctx.lineTo(pad.left + cW, ty(ss)); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = '#E16A54'; ctx.font = '10px JetBrains Mono'; ctx.textAlign = 'left';
+    ctx.fillText(`Steady state = ${ss.toFixed(2)}`, pad.left + 6, ty(ss) - 5);
+  }
+
+  // Adenosine curve (darkorange like the Python plot)
+  ctx.strokeStyle = '#9F5255'; ctx.lineWidth = 2.5; ctx.setLineDash([]);
+  ctx.beginPath();
+  for (let i = 0; i < t.length; i++) {
+    i === 0 ? ctx.moveTo(tx(t[i]), ty(A[i])) : ctx.lineTo(tx(t[i]), ty(A[i]));
+  }
+  ctx.stroke();
+
+  // Axes
+  ctx.strokeStyle = '#c8999f'; ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(pad.left, pad.top); ctx.lineTo(pad.left, pad.top + cH);
+  ctx.lineTo(pad.left + cW, pad.top + cH);
+  ctx.stroke();
+
+  // X axis tick labels (every 24h = one day)
+  ctx.fillStyle = '#c8999f'; ctx.font = '11px JetBrains Mono'; ctx.textAlign = 'center';
+  const xStep = duration <= 48 ? 6 : 12;
+  for (let h = 0; h <= duration; h += xStep) {
+    const x = tx(h);
+    ctx.fillText(h + 'h', x, pad.top + cH + 18);
+    ctx.beginPath(); ctx.moveTo(x, pad.top + cH); ctx.lineTo(x, pad.top + cH + 5); ctx.stroke();
+  }
+
+  // Y axis labels
+  ctx.textAlign = 'right';
+  for (let i = 0; i <= 5; i++) {
+    const v = maxA * i / 5;
+    ctx.fillText(v.toFixed(2), pad.left - 8, pad.top + cH - (i / 5) * cH + 4);
+  }
+
+  // Axis titles
+  ctx.fillStyle = '#f0dde0'; ctx.font = 'bold 12px Source Serif 4'; ctx.textAlign = 'center';
+  ctx.fillText('Time (hours)', pad.left + cW / 2, H_px - 6);
+  ctx.save(); ctx.translate(13, pad.top + cH / 2); ctx.rotate(-Math.PI / 2);
+  ctx.fillText('Adenosine concentration', 0, 0); ctx.restore();
+
+  // Legend
+  ctx.strokeStyle = '#9F5255'; ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.moveTo(pad.left + cW - 160, pad.top + 11); ctx.lineTo(pad.left + cW - 146, pad.top + 11); ctx.stroke();
+  ctx.fillStyle = '#f0dde0'; ctx.font = '11px JetBrains Mono'; ctx.textAlign = 'left';
+  ctx.fillText('Adenosine A(t)', pad.left + cW - 140, pad.top + 15);
+  ctx.fillStyle = 'rgba(100,149,237,0.3)'; ctx.fillRect(pad.left + cW - 160, pad.top + 23, 14, 10);
+  ctx.fillStyle = '#f0dde0';
+  ctx.fillText('Sleep period', pad.left + cW - 140, pad.top + 33);
+}
+
+// ── RUN SIMULATION ─────────────────────────────────────────────────────────
+function runSimulation() {
+  const k_prod   = parseFloat(document.getElementById('k_prod').value);
+  const k_clear  = parseFloat(document.getElementById('k_clear').value);
+  const A0       = parseFloat(document.getElementById('A0').value);
+  const tWake    = parseFloat(document.getElementById('t_wake').value);
+  const duration = parseInt(document.getElementById('duration').value);
+
+  const { t, A } = solveAdenosineODE(k_prod, k_clear, A0, tWake, duration);
+
+  drawChart(t, A, tWake, duration);
+
+  const peak  = Math.max(...A);
+  const ss    = k_prod / k_clear;
+  const half  = Math.log(2) / k_clear;
+  const final = A[A.length - 1];
+  const sleepHrs = (24 - tWake).toFixed(1);
+
+  document.getElementById('stat-peak').textContent  = peak.toFixed(3);
+  document.getElementById('stat-ss').textContent    = ss.toFixed(3);
+  document.getElementById('stat-half').textContent  = half.toFixed(2);
+  document.getElementById('stat-final').textContent = final.toFixed(3);
+
+  const debt = final > A[0] + 0.01;
+  document.getElementById('interpretation').innerHTML = `
+    <strong>Biological interpretation:</strong>
+    With <strong>${tWake}h awake / ${sleepHrs}h sleep</strong> per night and
+    k_prod = ${k_prod}, k_clear = ${k_clear},
+    the wake-time steady state is <strong>${ss.toFixed(3)}</strong>.
+    Clearance half-time during sleep is <strong>${half.toFixed(2)} hours</strong>.
+    ${debt
+      ? `After ${duration / 24} days, final adenosine is <strong>${final.toFixed(3)}</strong> —
+         higher than the start, indicating <strong>sleep debt accumulation</strong>.
+         With only ${sleepHrs}h of sleep, the brain cannot fully clear adenosine built up during ${tWake}h of wakefulness.`
+      : `Sleep duration of ${sleepHrs}h is sufficient to clear adenosine — no sleep debt accumulates.`}
+  `;
+}
+
+window.addEventListener('load', runSimulation);
+window.addEventListener('resize', runSimulation);
+</script>
+</body>
+</html>
